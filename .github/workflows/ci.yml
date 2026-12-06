@@ -1,0 +1,103 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch: {}
+  schedule:
+    - cron: '0 8 * * *' # nightly E2E on main
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Typecheck, lint, unit/integration tests
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: giftdemo_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      # vitest.config.ts points the tests at this same database
+      DATABASE_URL: postgresql://postgres@localhost:5432/giftdemo_test
+      DIRECT_URL: postgresql://postgres@localhost:5432/giftdemo_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Apply migrations (also validates the migration chain on an empty database)
+        run: npx prisma migrate deploy
+      - name: Schema and migrations are in sync
+        run: |
+          psql postgresql://postgres@localhost:5432/postgres -c 'CREATE DATABASE shadow'
+          npx prisma migrate diff --from-migrations prisma/migrations --to-schema-datamodel prisma/schema.prisma --shadow-database-url postgresql://postgres@localhost:5432/shadow --exit-code
+      - run: npm run typecheck
+      - name: Dependency audit (fail on critical)
+        run: npm audit --omit=dev --audit-level=critical
+      - run: npm run lint
+      - run: npm test
+      - name: i18n keys
+        run: npx tsx scripts/i18n-check.ts
+
+  e2e:
+    # Slow (~10 min, runs `next dev` + Chromium): on main, nightly and on demand rather than on every PR,
+    # so it doesn't block merges. Trigger it from the Actions tab (Run workflow) for a branch when needed.
+    name: E2E (real browser)
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      BETTER_AUTH_SECRET: ci-only-secret-ci-only-secret-0123456789
+      BETTER_AUTH_URL: http://localhost:3100
+      NEXT_PUBLIC_SITE_URL: http://localhost:3100
+      APP_SECRET: ci-only-app-secret
+      EMAIL_PROVIDER: dev
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm install --no-save playwright@1.49.1 && npx playwright install --with-deps chromium
+      - name: Seed demo data, start the app on :3100 and run the E2E (one automatic retry for dev-server flakiness)
+        run: |
+          for attempt in 1 2; do
+            bash scripts/e2e-reset.sh
+            if BASE=http://localhost:3100 node scripts/e2e.mjs; then exit 0; fi
+            echo "E2E attempt $attempt failed"
+          done
+          exit 1
+      - name: Upload screenshots and server log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-artifacts
+          path: |
+            screenshots/
+            /tmp/dev3100.log
+          retention-days: 7
