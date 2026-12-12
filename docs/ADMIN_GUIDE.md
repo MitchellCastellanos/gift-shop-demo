@@ -29,7 +29,7 @@ Each order has one main button that moves it forward: Confirmer → Commencer la
 
 ## Change a delivery fee / close a weekend
 - **Réglages › Livraison**: each zone has a fee, optional free-delivery threshold and postal-code prefixes (e.g. H9R). The new fee applies to new orders only.
-- **Close the current weekend**: button at the top of Commandes (or Réglages › Calendrier for any weekend). **Mettre en pause** stops all new orders but customers can still track theirs.
+- **Close the current weekend**: button at the top of Commandes (or Réglages › Calendrier for any weekend). After the Friday cutoff the weekend being delivered no longer takes orders, so the button closes the next weekend and says which one. **Mettre en pause** stops all new orders but customers can still track theirs.
 
 ![Delivery settings](../screenshots/admin-delivery-settings.png)
 
