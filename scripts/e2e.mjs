@@ -285,7 +285,7 @@ await step('8. close the current weekend without closing the store', async () =>
   await page.goto(`${BASE}/fr/checkout`, { waitUntil: 'networkidle' });
   const before = await page.locator('label:has(input[name=date])').allTextContents();
   await admin.goto(`${BASE}/admin/orders`, { waitUntil: 'networkidle' });
-  await admin.getByRole('button', { name: 'Fermer ce week-end' }).click(); await admin.waitForTimeout(1500);
+  await admin.getByRole('button', { name: /^Fermer (ce week-end|le week-end du )/ }).click(); // after the Friday cutoff the button names the next weekend await admin.waitForTimeout(1500);
   await page.goto(`${BASE}/fr/checkout`, { waitUntil: 'networkidle' });
   const after = await page.locator('label:has(input[name=date])').allTextContents();
   ok(after.length === before.length - 2 && !after.includes(before[0]) && after.length > 0, `closed weekend removed (${before.length} -> ${after.length}), later weekends still open`);
