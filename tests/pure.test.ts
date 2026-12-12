@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { normalizePhone, phoneDigits } from '@/lib/phone';
 import { normalizePostalCode, postalPrefix, normalizePrefix } from '@/lib/postal';
-import { dateStatus, candidateDates, cutoffFor, zonedToUtc, businessToday, groupByCycle, type ScheduleSettings } from '@/lib/schedule';
+import { dateStatus, candidateDates, cutoffFor, zonedToUtc, businessToday, groupByCycle, closableCycle, type ScheduleSettings } from '@/lib/schedule';
 import { priceCustomBasket, computeTaxes, deliveryFee } from '@/lib/pricing';
 import { parseCents, formatMoney } from '@/lib/money';
 import { fr } from '@/i18n/fr';
@@ -68,6 +68,12 @@ describe('schedule (America/Toronto)', () => {
   });
   it('round-trips wall-clock → UTC across DST', () => {
     expect(zonedToUtc(2026, 3, 8, 12, 0).toISOString()).toBe('2026-03-08T16:00:00.000Z');
+  });
+  it('the weekend an admin can close is the one still taking orders', () => {
+    expect(closableCycle(at('2026-12-11T17:59:00Z'), S)).toEqual(['2026-12-12', '2026-12-13']); // Fri 12:59
+    expect(closableCycle(at('2026-12-12T01:13:00Z'), S)).toEqual(['2026-12-19', '2026-12-20']); // Fri 20:13, after cutoff
+    expect(closableCycle(at('2026-12-13T15:00:00Z'), S)).toEqual(['2026-12-19', '2026-12-20']); // Sunday
+    expect(closableCycle(at('2026-12-12T01:13:00Z'), { ...S, closedDates: ['2026-12-19', '2026-12-20'], ordersOpen: false })).toEqual(['2026-12-19', '2026-12-20']);
   });
   it('groups weekend days into one cycle', () => {
     expect(groupByCycle(['2026-12-05', '2026-12-06', '2026-12-12'], S)).toEqual([['2026-12-05', '2026-12-06'], ['2026-12-12']]);

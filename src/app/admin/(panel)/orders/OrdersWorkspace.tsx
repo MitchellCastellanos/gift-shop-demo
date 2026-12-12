@@ -73,8 +73,10 @@ export function OrdersWorkspace({ initial }: { initial: WorkspaceData }) {
     </button>
   );
   const dates = data.weekend;
-  const weekendClosed = false;
-  void weekendClosed;
+  const closable = data.closableWeekend;
+  const short = (ds: string[]) => ds.map((d) => formatDate(d, locale, { weekday: 'short', day: 'numeric', month: 'short' })).join(' · ');
+  // after the cutoff the weekend being delivered takes no more orders, so the button closes the next one and says which
+  const closesShown = closable.join() === dates.join();
 
   return (
     <div className="space-y-5">
@@ -85,8 +87,8 @@ export function OrdersWorkspace({ initial }: { initial: WorkspaceData }) {
         </div>
         <div className="flex flex-wrap items-center gap-3 text-[15px]">
           <span className="text-muted">{t('a.orders.weekend')}:</span>
-          <strong className="capitalize">{dates.length ? dates.map((d) => formatDate(d, locale, { weekday: 'short', day: 'numeric', month: 'short' })).join(' · ') : '—'}</strong>
-          {dates.length > 0 && <form action={setWeekendClosed}><input type="hidden" name="dates" value={dates.join('\n')} /><input type="hidden" name="close" value="true" /><button className="btn-ghost btn-sm text-danger">{t('a.orders.closeWeekend')}</button></form>}
+          <strong className="capitalize">{dates.length ? short(dates) : '—'}</strong>
+          {closable.length > 0 && <form action={setWeekendClosed}><input type="hidden" name="dates" value={closable.join('\n')} /><input type="hidden" name="close" value="true" /><button className="btn-ghost btn-sm text-danger">{closesShown ? t('a.orders.closeWeekend') : t('a.orders.closeWeekendOf', { dates: short(closable) })}</button></form>}
         </div>
         <span className="ml-auto flex items-center gap-1.5 text-xs text-muted" aria-live="polite"><RefreshCw size={13} className={updating ? 'animate-spin' : ''} aria-hidden />{t('a.orders.updated', { time: formatDateTime(new Date(data.updatedAt), locale).split(',').pop()!.trim() })}</span>
       </div>

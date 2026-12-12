@@ -3,7 +3,7 @@ import { prisma } from './db';
 import { getSettings } from './settings';
 import { normalizePhone, phoneDigits } from './phone';
 import { searchCustomers, type CustomerHit } from './customers';
-import { businessToday, candidateDates, groupByCycle } from './schedule';
+import { businessToday, candidateDates, closableCycle, groupByCycle } from './schedule';
 
 export const FILTERS = ['all', 'new', 'awaiting', 'prepare', 'ready', 'delivered', 'cancelled'] as const;
 export type OrderFilter = (typeof FILTERS)[number];
@@ -27,7 +27,7 @@ export type OrderRow = {
 
 export type WorkspaceData = {
   counters: { newCount: number; unpaid: number; toPrepare: number; deliveriesLeft: number };
-  weekend: string[]; ordersOpen: boolean; mode: 'demo' | 'live';
+  weekend: string[]; closableWeekend: string[]; ordersOpen: boolean; mode: 'demo' | 'live';
   orders: OrderRow[]; customers: CustomerHit[]; updatedAt: string;
 };
 
@@ -59,6 +59,8 @@ export async function queryWorkspace(p: { filter: OrderFilter; q?: string; date?
   const cycles = groupByCycle(candidateDates(now, { ...s.schedule, ordersOpen: true, closedDates: [], maxAdvanceWeeks: 6 }).map((d) => d.date), s.schedule);
   // current delivery weekend: the first cycle that still has an upcoming date, plus today if it is a delivery day
   const weekend = cycles.find((g) => g[g.length - 1] >= today) ?? [];
+  // the weekend "Close this weekend" acts on: after the cutoff, the current weekend takes no more orders, so it is the next one
+  const closableWeekend = closableCycle(now, s.schedule);
   const open = { isDemo, fulfillmentStatus: { notIn: ['DELIVERED', 'CANCELLED'] as any } };
   const [newCount, unpaid, toPrepare, deliveriesLeft] = await Promise.all([
     prisma.order.count({ where: { isDemo, fulfillmentStatus: 'NEW' } }),
@@ -68,7 +70,7 @@ export async function queryWorkspace(p: { filter: OrderFilter; q?: string; date?
   ]);
 
   return {
-    counters: { newCount, unpaid, toPrepare, deliveriesLeft }, weekend, ordersOpen: s.schedule.ordersOpen, mode: s.store.mode,
+    counters: { newCount, unpaid, toPrepare, deliveriesLeft }, weekend, closableWeekend, ordersOpen: s.schedule.ordersOpen, mode: s.store.mode,
     customers,
     orders: rows.map((o) => ({ id: o.id, number: o.number, customerId: o.customerId, name: o.purchaserName, phone: o.purchaserPhone, phoneE164: o.purchaserPhoneE164, deliveryDate: o.deliveryDate, zoneName: o.zoneName, totalCents: o.totalCents, paymentStatus: o.paymentStatus, fulfillmentStatus: o.fulfillmentStatus, paymentMethod: o.paymentMethod, createdAt: o.createdAt.toISOString(), isDemo: o.isDemo, mismatch: o.contactMismatch })),
     updatedAt: new Date().toISOString(),

@@ -96,6 +96,17 @@ export function groupByCycle(dates: string[], s: Pick<ScheduleSettings, 'cutoffD
   return [...groups.entries()].sort((a, b) => a[0] - b[0]).map(([, v]) => v.sort());
 }
 
+/**
+ * The weekend an admin can still close to new orders: the first cycle that has a date still open for booking.
+ * Closed dates and the paused switch are ignored, so the answer stays the same after the admin closes it.
+ * From the Friday cutoff until the weekend ends, this is the following weekend, not the one being delivered.
+ */
+export function closableCycle(now: Date, s: ScheduleSettings): string[] {
+  const dates = candidateDates(now, { ...s, ordersOpen: true, closedDates: [] });
+  const open = new Set(dates.filter((d) => d.status === 'open').map((d) => d.date));
+  return groupByCycle(dates.map((d) => d.date), s).find((g) => g.some((d) => open.has(d))) ?? [];
+}
+
 export function formatDate(dateStr: string, locale: 'fr' | 'en', opts: Intl.DateTimeFormatOptions = { weekday: 'long', day: 'numeric', month: 'long' }): string {
   const [y, m, d] = dateStr.split('-').map(Number);
   return new Intl.DateTimeFormat(locale === 'fr' ? 'fr-CA' : 'en-CA', { ...opts, timeZone: 'UTC' }).format(new Date(Date.UTC(y, m - 1, d)));
